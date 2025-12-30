@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Bitcoin Market Cap</title>
+
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #000000;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.widget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #0b0b0b;
+  border-radius: 6px;
+  padding: 6px 8px;
+  box-shadow: 0 0 10px rgba(0,0,0,0.6);
+  width: fit-content;
+}
+
+.label-container {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  font-size: 16px;
+}
+
+#heading {
+  color: #cfcfcf;
+}
+
+#value {
+  min-width: 100px;
+  text-align: right;
+}
+
+.bar {
+  position: relative;
+  width: 120px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: linear-gradient(
+    to right,
+    #ff3b3b 0%,
+    #ff6a00 25%,
+    #cfcfcf 50%,
+    #00d26a 75%,
+    #00ff84 100%
+  );
+}
+
+@keyframes pulse {
+  0%   { opacity: 0.6; transform: scaleY(0.85); }
+  50%  { opacity: 1;   transform: scaleY(1); }
+  100% { opacity: 0.6; transform: scaleY(0.85); }
+}
+
+.needle {
+  position: absolute;
+  top: -4px;
+  width: 6px;
+  height: 10px;
+  background: #ffffff;
+  animation: pulse 1.8s ease-in-out infinite;
+}
+</style>
+</head>
+
+<body>
+
+<div class="widget">
+  <div class="label-container">
+    <div id="heading">BTC Market Cap :</div>
+    <div id="value">--</div>
+  </div>
+  <div class="bar" id="bar">
+    <div class="needle" id="needle"></div>
+  </div>
+</div>
+
+<script>
+// =======================
+// SETTINGS (USD)
+// =======================
+const MIN_CAP = 200e9;   // 200B
+const MAX_CAP = 3e12;    // 3T
+
+// =======================
+// STATE
+// =======================
+let realValue = null;
+let liveValue = null;
+
+// =======================
+// CLASS & COLOR
+// =======================
+function getClass(v) {
+  const t = (v - MIN_CAP) / (MAX_CAP - MIN_CAP);
+  if (t <= 0.2) return ["Low", "#ff3b3b"];
+  if (t <= 0.4) return ["Medium", "#ff6a00"];
+  if (t <= 0.6) return ["Neutral", "#cfcfcf"];
+  if (t <= 0.8) return ["High", "#00d26a"];
+  return ["Extreme", "#00ff84"];
+}
+
+// =======================
+// SYNC REAL VALUE
+// =======================
+async function syncRealValue() {
+  try {
+    const res = await fetch("https://api.coingecko.com/api/v3/coins/bitcoin");
+    const data = await res.json();
+
+    realValue = data.market_data.market_cap.usd;
+    liveValue = realValue;
+
+    updateNeedle();
+
+  } catch (e) {
+    document.getElementById("value").textContent = "Error";
+  }
+}
+
+// =======================
+// UPDATE NEEDLE
+// =======================
+function updateNeedle() {
+  if (realValue === null) return;
+
+  const bar = document.getElementById("bar");
+  const needle = document.getElementById("needle");
+
+  const clamped = Math.max(MIN_CAP, Math.min(MAX_CAP, realValue));
+  const pos = ((clamped - MIN_CAP) / (MAX_CAP - MIN_CAP)) * bar.offsetWidth;
+
+  needle.style.left = `${pos}px`;
+}
+
+// =======================
+// FAKE DECIMAL MOVE (len posledné 3 desatiny)
+// =======================
+function fakeDecimalTick() {
+  if (liveValue === null) return;
+
+  const trillions = liveValue / 1e12;
+
+  // zmena ±0.0005 (len posledné 3 desatiny)
+  const randomChange = (Math.random() - 0.5) * 0.001;
+
+  const newLiveTrillions = trillions + randomChange;
+  document.getElementById("value").textContent = newLiveTrillions.toFixed(5) + "T$";
+
+  const [, color] = getClass(realValue); // farba podľa skutočnej hodnoty
+  document.getElementById("value").style.color = color;
+}
+
+// =======================
+// TIMERS
+// =======================
+syncRealValue();
+setInterval(syncRealValue, 120000); // update z API každé 2 minúty
+setInterval(fakeDecimalTick, 200);   // fake zmena každých 0,2 sekundy
+</script>
+
+</body>
+</html>
